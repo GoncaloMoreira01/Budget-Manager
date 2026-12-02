@@ -2,6 +2,7 @@
 
 # Compiled output
 /dist
+/public/runtime-config.json
 /tmp
 /out-tsc
 /bazel-out

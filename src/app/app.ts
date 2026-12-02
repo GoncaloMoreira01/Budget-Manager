@@ -8,10 +8,11 @@ import { Navbar } from './navbar/navbar';
   templateUrl: './app.html',
 })
 export class App {
+  static initialOrigin = '';
   serviceType = '';
   amount = '';
   calculatedAmountDisplay = '';
-  origin = '';
+  origin = App.initialOrigin;
   destination = '';
   calculated = false;
   isCalculating = false;
