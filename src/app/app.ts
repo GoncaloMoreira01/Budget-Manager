@@ -9,9 +9,13 @@ import { Navbar } from './navbar/navbar';
 })
 export class App {
   static initialOrigin = '';
+  private static readonly averageConsumptionLitersPer100Km = 7;
   serviceType = '';
   amount = '';
+  fuelType = 'diesel';
   calculatedAmountDisplay = '';
+  totalAmountDisplay = '';
+  fuelPriceDisplay = '';
   origin = App.initialOrigin;
   destination = '';
   calculated = false;
@@ -66,15 +70,28 @@ export class App {
       }
 
       const distanceKm = meters / 1000;
+      this.calculationMessage = 'A consultar o preço médio do combustível…';
+      this.changeDetector.markForCheck();
+      const fuelPrice = await this.getAverageFuelPrice(this.fuelType);
+      const roundTripDistanceKm = distanceKm * 2;
+      const fuelCost = roundTripDistanceKm
+        * (App.averageConsumptionLitersPer100Km / 100)
+        * fuelPrice;
       this.distanceDisplay = `${new Intl.NumberFormat('pt-PT', {
         minimumFractionDigits: 1,
         maximumFractionDigits: 1
-      }).format(distanceKm)} km`;
-      this.resolvedOrigin = origin.label;
+      }).format(roundTripDistanceKm)} km`;
+      this.resolvedOrigin = this.origin;
       this.resolvedDestination = destination.label;
       this.calculatedAmountDisplay = new Intl.NumberFormat('pt-PT', {
         style: 'currency', currency: 'EUR'
       }).format(parsedAmount);
+      this.totalAmountDisplay = new Intl.NumberFormat('pt-PT', {
+        style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0
+      }).format(Math.round(parsedAmount + fuelCost));
+      this.fuelPriceDisplay = new Intl.NumberFormat('pt-PT', {
+        style: 'currency', currency: 'EUR'
+      }).format(fuelPrice);
       this.calculated = true;
       this.calculationMessage = '';
       this.changeDetector.markForCheck();
@@ -113,6 +130,31 @@ export class App {
     ].filter((part, index, all) => Boolean(part) && all.indexOf(part) === index).join(', ');
 
     return { coordinates: [coordinates[0], coordinates[1]], label: label || query };
+  }
+
+  private async getAverageFuelPrice(fuelType: string): Promise<number> {
+    const data = await this.fetchJson(
+      'https://api.apiaberta.pt/v1/fuel/prices',
+      {},
+      'O serviço de preços de combustível não respondeu.'
+    );
+    const prices = data.data;
+    if (!Array.isArray(prices)) {
+      throw new Error('A resposta do serviço de preços de combustível não é válida.');
+    }
+
+    const selectedFuel = fuelType === 'diesel'
+      ? prices.find((item: any) => item.fuel_slug === 'diesel')
+        ?? prices.find((item: any) => /gasóleo simples/i.test(item.fuel_name ?? ''))
+      : prices.find((item: any) => item.fuel_slug === 'gasoline_95')
+        ?? prices.find((item: any) => /gasolina\s+(simples\s+)?95/i.test(item.fuel_name ?? ''));
+    const averagePrice = selectedFuel?.avg_price_eur;
+
+    if (typeof averagePrice !== 'number' || !Number.isFinite(averagePrice)) {
+      throw new Error('Não foi possível obter o preço médio para o combustível selecionado.');
+    }
+
+    return averagePrice;
   }
 
   private async fetchJson(url: RequestInfo | URL, options: RequestInit, timeoutMessage: string): Promise<any> {
